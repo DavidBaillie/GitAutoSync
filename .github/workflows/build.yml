@@ -36,13 +36,13 @@ jobs:
       - name: Publish self-contained build
         run: dotnet publish .\src\GitAutoSync.csproj -c Release -r win-x64 --self-contained true -o .\publish\win-x64-self-contained
 
-      - uses: actions/upload-artifact@b7c566a772e6b6fb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: GitAutoSync-win-x64-framework-dependent
           path: publish/win-x64-framework-dependent
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@b7c566a772e6b6fb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: GitAutoSync-win-x64-self-contained
           path: publish/win-x64-self-contained
