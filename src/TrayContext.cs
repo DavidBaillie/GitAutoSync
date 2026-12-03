@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Text.Json;
+
 namespace GitAutoSync;
 
 /// <summary>

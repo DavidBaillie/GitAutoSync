@@ -4,10 +4,10 @@ A Windows tray app that commits and pushes a Git working tree every five minutes
 
 ## Set up
 
-1. Install Git for Windows and make sure `git.exe` is on your `PATH`. Build with the .NET 10 SDK:
+1. Install Git for Windows and make sure `git.exe` is on your `PATH`. From the repository root, build with the .NET 10 SDK:
 
    ```powershell
-   dotnet publish .\GitAutoSync.csproj -c Release -o .\publish
+   dotnet publish .\src\GitAutoSync.csproj -c Release -o .\publish
    ```
 
 2. Check out the branch you want to sync. A dedicated branch and working copy are recommended. Verify Git can push to the intended remote using your account without prompting. Use a credential helper or SSH keys rather than putting secrets in the remote URL. With SSH, the app uses OpenSSH in batch mode and requires the host key to be known.
