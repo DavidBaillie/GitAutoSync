@@ -31,7 +31,7 @@ A Windows tray app that commits and pushes a Git working tree every five minutes
 - Sync excludes regular Git files over 100 MiB and Git LFS files over 1 GB (1,000,000,000 bytes), while committing and pushing other changes. The check runs after staging, so Git or Git LFS may still cache skipped content locally. Skipped files stay on disk, and tracked files keep their previous committed version. The tray lists skipped files under **Last error** after sync. This does not fix oversized files already in commit history or change ignore rules.
 - Automatic commits use the local date and 24-hour time in the message, for example `Automatic sync - 2026-12-03-09-47`.
 - The app checks the current branch before staging on every run and pushes it to the same name on the specified remote. It refuses to sync with a detached HEAD or when the checked-out branch differs from the optional branch argument. It does not pull or force-push. If a push fails, the local commit remains and is retried the next time that branch syncs.
-- The tray menu shows the last time this app successfully pushed a branch update. An up-to-date push does not change it. A warning icon and **Last error** show why the latest run failed; status is saved locally under `%LOCALAPPDATA%\GitAutoSync`.
+- The tray normally shows the cloud upload icon. If sync needs attention, it switches to the Windows warning icon and shows details under **Last error**. The menu shows the last successful push that updated the remote branch; an up-to-date push does not change it. Status is saved under `%LOCALAPPDATA%\GitAutoSync`.
 - **Pause** prevents new syncs; an in-progress sync finishes. **Resume** restarts the five-minute timer. **Exit** waits for an active sync to finish or time out.
 
 ## Verify

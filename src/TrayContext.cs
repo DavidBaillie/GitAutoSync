@@ -39,6 +39,7 @@ internal sealed class TrayContext : ApplicationContext
     // MENU elements
     private readonly ContextMenuStrip _menu = new();
     private readonly NotifyIcon _icon = new();
+    private readonly Icon _normalIcon = new(typeof(TrayContext), "git-auto-sync.ico");
     private readonly ToolStripLabel _activity = new();
     private readonly ToolStripLabel _lastPush = new();
     private readonly ToolStripMenuItem _errorDetails = new("Last error...");
@@ -219,7 +220,7 @@ internal sealed class TrayContext : ApplicationContext
         _syncNow.Enabled = !_syncIsRunning && !_status.Paused && !_exiting;
         _pause.Text = _status.Paused ? "Resume" : "Pause";
         _pause.Enabled = !_exiting;
-        _icon.Icon = hasError ? SystemIcons.Warning : SystemIcons.Application;
+        _icon.Icon = hasError ? SystemIcons.Warning : _normalIcon;
         _icon.Text = $"Git Auto Sync - {activity}";
     }
 
@@ -230,6 +231,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             _timer.Dispose();
             _icon.Dispose();
+            _normalIcon.Dispose();
             _menu.Dispose();
         }
         base.Dispose(disposing);

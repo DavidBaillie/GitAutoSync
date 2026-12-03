@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />
+    <EmbeddedResource Include="git-auto-sync.ico" LogicalName="GitAutoSync.git-auto-sync.ico" />
   </ItemGroup>
 </Project>
