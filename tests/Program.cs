@@ -45,7 +45,8 @@ try
     Check((await GitAsync(remote, "show", "refs/heads/sync:work.txt")) == "first", "New files should be pushed.");
     Check(!(await GitAsync(remote, "ls-tree", "-r", "--name-only", "refs/heads/sync")).Contains("private.txt"),
         "Ignored files must not be pushed.");
-    Check(!(await sync.RunAsync(timeout.Token)).Pushed, "An up-to-date push should not update the last-push time.");
+    var unchanged = await sync.RunAsync(timeout.Token);
+    Check(!unchanged.Pushed && unchanged.Files is null, "An up-to-date push should not report new push details.");
     File.Delete(Path.Combine(repo, oversizedLfs));
 
     await GitAsync(repo, "switch", "-c", "another");
@@ -59,17 +60,26 @@ try
     await GitAsync(repo, "config", "user.name", "");
     await ExpectFailureAsync("Git commit failed");
     await GitAsync(repo, "config", "user.name", "Integration Check");
+    File.WriteAllText(Path.Combine(repo, "earlier.txt"), "from an earlier commit");
+    await GitAsync(repo, "reset", "--quiet");
+    await GitAsync(repo, "add", "--", "earlier.txt");
+    await GitAsync(repo, "commit", "-m", "Earlier pending commit");
     await GitAsync(repo, "remote", "set-url", "--push", "origin", Path.Combine(root, "missing.git"));
     await ExpectFailureAsync("Git push failed");
     Check((await GitAsync(repo, "status", "--porcelain")).Length == 0, "A failed push should retain the local commit.");
     Check((await GitAsync(remote, "show", "refs/heads/sync:work.txt")) == "first", "The failed push must not change the remote.");
 
     await GitAsync(repo, "remote", "set-url", "--push", "origin", remote);
-    Check((await sync.RunAsync(timeout.Token)).Pushed, "A clean worktree should still retry a failed push.");
+    var retry = await sync.RunAsync(timeout.Token);
+    Check(retry.Pushed, "A clean worktree should still retry a failed push.");
+    Check(retry.Files is { Length: 2 } paths && paths.Contains("work.txt") && paths.Contains("remove.txt"),
+        "Push details should list only the latest commit's paths, including deletions.");
+    Check(await GitAsync(remote, "show", "refs/heads/sync:earlier.txt") == "from an earlier commit",
+        "The retry should push earlier commits without listing their paths in the details.");
     Check((await GitAsync(remote, "show", "refs/heads/sync:work.txt")) == "second", "Retry should publish the local commit.");
     Check((await GitAsync(remote, "ls-tree", "refs/heads/sync", "remove.txt")).Length == 0,
         "Tracked deletions should be pushed.");
-    Check((await GitAsync(repo, "rev-list", "--count", "HEAD")).Trim() == "2", "No empty commits should be created.");
+    Check((await GitAsync(repo, "rev-list", "--count", "HEAD")).Trim() == "3", "No empty commits should be created.");
 
     var followBranch = new GitSync(repo, "origin");
     File.WriteAllText(Path.Combine(repo, "work.txt"), "follow sync");
@@ -98,6 +108,7 @@ try
     var partial = await sync.RunAsync(timeout.Token);
     Check(partial.Pushed && partial.Warning?.Contains("work.txt", StringComparison.Ordinal) == true,
         "A tracked file exceeding 100 MiB must be reported without blocking eligible changes.");
+    Check(partial.Files is ["keep.txt"], "Push details should exclude an oversized skipped path.");
     Check(await GitAsync(remote, "show", "refs/heads/sync:work.txt") == "follow sync" &&
         new FileInfo(trackedPath).Length == oversizedBytes,
         "The oversized tracked file must keep its previous committed version and its local edit.");

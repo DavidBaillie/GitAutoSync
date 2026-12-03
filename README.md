@@ -32,6 +32,7 @@ A Windows tray app that commits and pushes a Git working tree every five minutes
 - Automatic commits use the local date and 24-hour time in the message, for example `Automatic sync - 2026-12-03-09-47`.
 - The app checks the current branch before staging on every run and pushes it to the same name on the specified remote. It refuses to sync with a detached HEAD or when the checked-out branch differs from the optional branch argument. It does not pull or force-push. If a push fails, the local commit remains and is retried the next time that branch syncs.
 - The tray normally shows the cloud upload icon. If sync needs attention, it switches to the Windows warning icon and shows details under **Last error**. The menu shows the last successful push that updated the remote branch; an up-to-date push does not change it. Status is saved under `%LOCALAPPDATA%\GitAutoSync`.
+- **Last push details** lists paths changed in the latest commit of the last successful push, including deletions. If a push sends multiple commits, only the latest is listed. An up-to-date or failed push leaves the previous list in place.
 - **Pause** prevents new syncs; an in-progress sync finishes. **Resume** restarts the five-minute timer. **Exit** waits for an active sync to finish or time out.
 
 ## Verify

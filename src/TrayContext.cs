@@ -42,6 +42,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly Icon _normalIcon = new(typeof(TrayContext), "git-auto-sync.ico");
     private readonly ToolStripLabel _activity = new();
     private readonly ToolStripLabel _lastPush = new();
+    private readonly ToolStripMenuItem _pushDetails = new("Last push details...");
     private readonly ToolStripMenuItem _errorDetails = new("Last error...");
     private readonly ToolStripMenuItem _syncNow = new("Sync now");
     private readonly ToolStripMenuItem _pause = new();
@@ -90,6 +91,7 @@ internal sealed class TrayContext : ApplicationContext
         _errorDetails.Click += (_, _) => MessageBox.Show(
             string.Join("\n\n", new[] { _status.LastError, _storageError }.OfType<string>()),
             "Git Auto Sync", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        _pushDetails.Click += (_, _) => ShowPushDetails();
 
         // Setup on-click events
         _syncNow.Click += async (_, _) => await SyncAsync();
@@ -112,6 +114,7 @@ internal sealed class TrayContext : ApplicationContext
             [
                 _activity,
                 _lastPush,
+                _pushDetails,
                 _errorDetails,
                 new ToolStripSeparator(),
                 _syncNow,
@@ -150,8 +153,13 @@ internal sealed class TrayContext : ApplicationContext
 
         try
         {
-            var (pushed, warning) = await _sync.RunAsync(timeout.Token);
-            _status = _status with { LastPush = pushed ? DateTimeOffset.Now : _status.LastPush, LastError = warning };
+            var (pushed, warning, files) = await _sync.RunAsync(timeout.Token);
+            _status = _status with
+            {
+                LastPush = pushed ? DateTimeOffset.Now : _status.LastPush,
+                LastPushFiles = pushed ? files : _status.LastPushFiles,
+                LastError = warning
+            };
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
@@ -216,12 +224,40 @@ internal sealed class TrayContext : ApplicationContext
             : "Ready";
         _activity.Text = activity;
         _lastPush.Text = $"Last push: {_status.LastPush?.ToLocalTime().ToString("g") ?? "None recorded"}";
+        _pushDetails.Visible = _status.LastPushFiles is not null;
         _errorDetails.Visible = hasError;
         _syncNow.Enabled = !_syncIsRunning && !_status.Paused && !_exiting;
         _pause.Text = _status.Paused ? "Resume" : "Pause";
         _pause.Enabled = !_exiting;
         _icon.Icon = hasError ? SystemIcons.Warning : _normalIcon;
         _icon.Text = $"Git Auto Sync - {activity}";
+    }
+
+    private void ShowPushDetails()
+    {
+        if (_status.LastPushFiles is not { } paths)
+            return;
+
+        if (paths.Length == 0)
+        {
+            MessageBox.Show("The latest pushed commit did not change any files.",
+                "Last push details", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new Form
+        {
+            Text = "Files changed in the latest pushed commit",
+            StartPosition = FormStartPosition.CenterScreen,
+            ClientSize = new Size(560, 320)
+        };
+        var files = new ListBox { Dock = DockStyle.Fill, HorizontalScrollbar = true };
+        files.Items.AddRange(paths);
+        var close = new Button { Text = "Close", Dock = DockStyle.Bottom, DialogResult = DialogResult.Cancel };
+        dialog.Controls.Add(files);
+        dialog.Controls.Add(close);
+        dialog.CancelButton = close;
+        dialog.ShowDialog();
     }
 
     /// <inheritdoc />

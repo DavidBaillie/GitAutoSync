@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -11,7 +12,7 @@ internal sealed class GitSync(string repository, string remote, string? branch =
     private const string LfsVersion = "version https://git-lfs.github.com/spec/v1";
     private readonly string _git = FindGit();
 
-    internal async Task<(bool Pushed, string? Warning)> RunAsync(CancellationToken cancellationToken)
+    internal async Task<(bool Pushed, string? Warning, string[]? Files)> RunAsync(CancellationToken cancellationToken)
     {
         Task<string> GitAsync(params string[] args) =>
             RunGitAsync(repository, cancellationToken, args);
@@ -50,7 +51,27 @@ internal sealed class GitSync(string repository, string remote, string? branch =
         string pushOutput = await GitAsync("push", "--porcelain", "--no-follow-tags",
             "--recurse-submodules=no", "--", remote, $"{branchRef}:{branchRef}");
         bool pushed = Lines(pushOutput).Any(line => line.Length > 1 && line[1] == '\t' && line[0] is ' ' or '*');
-        return (pushed, warning);
+        if (!pushed)
+            return (false, warning, null);
+
+        try
+        {
+            string paths = await GitAsync("log", "-1", "--format=", "--name-only", "--no-renames",
+                "--diff-merges=first-parent", "-z", branchRef, "--");
+            return (true, warning, paths.Split('\0', StringSplitOptions.RemoveEmptyEntries));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return (true, AddDetailsWarning("The file list took too long to load."), null);
+        }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return (true, AddDetailsWarning(error.Message), null);
+        }
+
+        // A failure to read details cannot undo a successful push or replace a skipped-file warning.
+        string AddDetailsWarning(string detail) =>
+            $"{warning}{(warning is null ? "" : "\n\n")}Push succeeded, but its file list is unavailable. {detail}";
     }
 
     /// <summary>
