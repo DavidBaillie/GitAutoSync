@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace GitAutoSync;
 
-internal sealed class GitSync(string repository, string remote, string branch)
+internal sealed class GitSync(string repository, string remote, string? branch = null)
 {
     private readonly string _git = FindGit();
 
@@ -13,10 +13,11 @@ internal sealed class GitSync(string repository, string remote, string branch)
         if ((await GitAsync("rev-parse", "--is-inside-work-tree", "--show-prefix")).TrimEnd() != "true")
             throw new InvalidOperationException("The target directory must be the root of a Git working tree.");
 
-        string branchRef = $"refs/heads/{branch}";
-        string currentRef = (await GitAsync("symbolic-ref", "--quiet", "HEAD")).TrimEnd();
-        if (currentRef != branchRef)
-            throw new InvalidOperationException($"Expected branch '{branch}', but found '{currentRef}'.");
+        string branchRef = (await GitAsync("symbolic-ref", "HEAD")).TrimEnd();
+        if (!branchRef.StartsWith("refs/heads/", StringComparison.Ordinal))
+            throw new InvalidOperationException($"HEAD does not point to a local branch: '{branchRef}'.");
+        if (branch is not null && branchRef != $"refs/heads/{branch}")
+            throw new InvalidOperationException($"Expected branch '{branch}', but found '{branchRef}'.");
 
         string operationPaths = await GitAsync("rev-parse", "--path-format=absolute",
             "--git-path", "MERGE_HEAD", "--git-path", "CHERRY_PICK_HEAD", "--git-path", "REVERT_HEAD",

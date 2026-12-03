@@ -11,7 +11,13 @@ A Windows tray app that commits and pushes a Git working tree every five minutes
    ```
 
 2. Check out the branch you want to sync. A dedicated branch and working copy are recommended. Verify Git can push to the intended remote using your account without prompting. Use a credential helper or SSH keys rather than putting secrets in the remote URL. With SSH, the app uses OpenSSH in batch mode and requires the host key to be known.
-3. Launch with the repository root, remote name, and branch name:
+3. Launch with the repository root and remote name to sync whichever branch is checked out:
+
+   ```powershell
+   & .\publish\GitAutoSync.exe 'C:\Repos\My Project' origin
+   ```
+
+   To restrict sync to one branch, pass its name as the third argument:
 
    ```powershell
    & .\publish\GitAutoSync.exe 'C:\Repos\My Project' origin sync
@@ -22,7 +28,7 @@ A Windows tray app that commits and pushes a Git working tree every five minutes
 ## Behavior
 
 - Sync stages tracked changes and new non-ignored files, including changes you already staged. Review what the repository can publish before enabling sync. Pause before manually switching branches or performing other Git operations.
-- The app checks the configured branch before staging and pushes only to the same named branch on the specified remote. It does not pull or force-push. If a push fails, the local commit remains and the next run retries it.
+- The app checks the current branch before staging on every run and pushes it to the same name on the specified remote. It refuses to sync with a detached HEAD or when the checked-out branch differs from the optional branch argument. It does not pull or force-push. If a push fails, the local commit remains and is retried the next time that branch syncs.
 - The tray menu shows the last time this app successfully pushed a branch update. An up-to-date push does not change it. A warning icon and **Last error** show why the latest run failed; status is saved locally under `%LOCALAPPDATA%\GitAutoSync`.
 - **Pause** prevents new syncs; an in-progress sync finishes. **Resume** restarts the five-minute timer. **Exit** waits for an active sync to finish or time out.
 

@@ -52,11 +52,28 @@ try
         "Tracked deletions should be pushed.");
     Check((await GitAsync(repo, "rev-list", "--count", "HEAD")).Trim() == "2", "No empty commits should be created.");
 
-    async Task ExpectFailureAsync(string expected)
+    var followBranch = new GitSync(repo, "origin");
+    File.WriteAllText(Path.Combine(repo, "work.txt"), "follow sync");
+    Check(await followBranch.RunAsync(timeout.Token), "An inferred branch should push to its matching remote branch.");
+    await GitAsync(repo, "switch", "-c", "feature/another");
+    File.WriteAllText(Path.Combine(repo, "work.txt"), "follow another");
+    Check(await followBranch.RunAsync(timeout.Token), "The same runner should follow a branch switch.");
+    Check(await GitAsync(remote, "show", "refs/heads/feature/another:work.txt") == "follow another",
+        "The new commit should reach the matching remote branch.");
+    Check(await GitAsync(remote, "show", "refs/heads/sync:work.txt") == "follow sync",
+        "Switching branches must not overwrite the previous remote branch.");
+
+    await GitAsync(repo, "switch", "--detach");
+    File.WriteAllText(Path.Combine(repo, "work.txt"), "detached");
+    await ExpectFailureAsync("Git symbolic-ref failed", followBranch);
+    Check((await GitAsync(repo, "diff", "--cached", "--name-only")).Length == 0,
+        "Detached-HEAD runs must not stage changes.");
+
+    async Task ExpectFailureAsync(string expected, GitSync? runner = null)
     {
         try
         {
-            await sync.RunAsync(timeout.Token);
+            await (runner ?? sync).RunAsync(timeout.Token);
         }
         catch (InvalidOperationException error) when (error.Message.Contains(expected, StringComparison.Ordinal))
         {

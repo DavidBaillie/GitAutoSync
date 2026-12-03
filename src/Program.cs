@@ -12,9 +12,9 @@ internal static class Program
         ApplicationConfiguration.Initialize();
 
         // Check input args for being correct
-        if (args.Length != 3 || args.Any(string.IsNullOrWhiteSpace) || !Path.IsPathFullyQualified(args[0]))
+        if (args.Length is not (2 or 3) || args.Any(string.IsNullOrWhiteSpace) || !Path.IsPathFullyQualified(args[0]))
         {
-            MessageBox.Show("Usage: GitAutoSync.exe <absolute-repo-path> <remote> <branch>", "Git Auto Sync");
+            MessageBox.Show("Usage: GitAutoSync.exe <absolute-repo-path> <remote> [branch]", "Git Auto Sync");
             return;
         }
 
@@ -31,12 +31,13 @@ internal static class Program
                 return;
 
             // Setup the sync handler 
-            var sync = new GitSync(repository, args[1], args[2]);
+            string? branch = args.Length == 3 ? args[2] : null;
+            var sync = new GitSync(repository, args[1], branch);
 
             // Grab the local app data folder for us to save contents to for the user
             string statePath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "GitAutoSync", $"{Hash($"{repoId}\n{args[1]}\n{args[2]}")}.json");
+                "GitAutoSync", $"{Hash($"{repoId}\n{args[1]}\n{branch}")}.json");
 
             // Start the app tray so the user has some form of GUI to work with
             using var tray = new TrayContext(sync, statePath);
