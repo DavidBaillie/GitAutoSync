@@ -149,8 +149,8 @@ internal sealed class TrayContext : ApplicationContext
 
         try
         {
-            bool pushed = await _sync.RunAsync(timeout.Token);
-            _status = _status with { LastPush = pushed ? DateTimeOffset.Now : _status.LastPush, LastError = null };
+            var (pushed, warning) = await _sync.RunAsync(timeout.Token);
+            _status = _status with { LastPush = pushed ? DateTimeOffset.Now : _status.LastPush, LastError = warning };
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {

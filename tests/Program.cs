@@ -1,3 +1,4 @@
+using System.Globalization;
 using GitAutoSync;
 
 string root = Directory.CreateTempSubdirectory("git-auto-sync-").FullName;
@@ -22,12 +23,30 @@ try
     File.WriteAllText(Path.Combine(repo, "private.txt"), "not for Git");
     File.WriteAllText(Path.Combine(repo, "work.txt"), "first");
     File.WriteAllText(Path.Combine(repo, "remove.txt"), "delete on the next sync");
+    const string oversizedLfs = "oversized [video].mp4";
+    const string boundaryLfs = "at-limit.mp4";
+    string LfsPointer(long bytes) =>
+        FormattableString.Invariant($"version https://git-lfs.github.com/spec/v1\noid sha256:{new string('a', 64)}\nsize {bytes}\n");
+    File.WriteAllText(Path.Combine(repo, oversizedLfs), LfsPointer(1_000_000_001));
+    File.WriteAllText(Path.Combine(repo, boundaryLfs), LfsPointer(1_000_000_000));
 
-    Check(await sync.RunAsync(timeout.Token), "An initial commit should create the remote branch.");
+    var initial = await sync.RunAsync(timeout.Token);
+    Check(initial.Pushed && initial.Warning?.Contains(oversizedLfs, StringComparison.Ordinal) == true,
+        "An initial commit should push eligible files and report the oversized LFS file.");
+    Check((await GitAsync(remote, "ls-tree", "refs/heads/sync", "--", oversizedLfs)).Length == 0 &&
+        File.ReadAllText(Path.Combine(repo, oversizedLfs)) == LfsPointer(1_000_000_001),
+        "An oversized LFS file must stay on disk but not enter the commit.");
+    Check(await GitAsync(remote, "show", $"refs/heads/sync:{boundaryLfs}") == LfsPointer(1_000_000_000),
+        "An LFS pointer declaring exactly 1 GB should be committed.");
+    string subject = (await GitAsync(remote, "log", "-1", "--format=%s", "refs/heads/sync")).TrimEnd();
+    Check(DateTime.TryParseExact(subject, "'Automatic sync - 'yyyy-MM-dd-HH-mm",
+        CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+        "The commit subject should include a timestamp in year-month-day-hour-minute format.");
     Check((await GitAsync(remote, "show", "refs/heads/sync:work.txt")) == "first", "New files should be pushed.");
     Check(!(await GitAsync(remote, "ls-tree", "-r", "--name-only", "refs/heads/sync")).Contains("private.txt"),
         "Ignored files must not be pushed.");
-    Check(!await sync.RunAsync(timeout.Token), "An up-to-date push should not update the last-push time.");
+    Check(!(await sync.RunAsync(timeout.Token)).Pushed, "An up-to-date push should not update the last-push time.");
+    File.Delete(Path.Combine(repo, oversizedLfs));
 
     await GitAsync(repo, "switch", "-c", "another");
     File.WriteAllText(Path.Combine(repo, "work.txt"), "second");
@@ -46,7 +65,7 @@ try
     Check((await GitAsync(remote, "show", "refs/heads/sync:work.txt")) == "first", "The failed push must not change the remote.");
 
     await GitAsync(repo, "remote", "set-url", "--push", "origin", remote);
-    Check(await sync.RunAsync(timeout.Token), "A clean worktree should still retry a failed push.");
+    Check((await sync.RunAsync(timeout.Token)).Pushed, "A clean worktree should still retry a failed push.");
     Check((await GitAsync(remote, "show", "refs/heads/sync:work.txt")) == "second", "Retry should publish the local commit.");
     Check((await GitAsync(remote, "ls-tree", "refs/heads/sync", "remove.txt")).Length == 0,
         "Tracked deletions should be pushed.");
@@ -54,10 +73,10 @@ try
 
     var followBranch = new GitSync(repo, "origin");
     File.WriteAllText(Path.Combine(repo, "work.txt"), "follow sync");
-    Check(await followBranch.RunAsync(timeout.Token), "An inferred branch should push to its matching remote branch.");
+    Check((await followBranch.RunAsync(timeout.Token)).Pushed, "An inferred branch should push to its matching remote branch.");
     await GitAsync(repo, "switch", "-c", "feature/another");
     File.WriteAllText(Path.Combine(repo, "work.txt"), "follow another");
-    Check(await followBranch.RunAsync(timeout.Token), "The same runner should follow a branch switch.");
+    Check((await followBranch.RunAsync(timeout.Token)).Pushed, "The same runner should follow a branch switch.");
     Check(await GitAsync(remote, "show", "refs/heads/feature/another:work.txt") == "follow another",
         "The new commit should reach the matching remote branch.");
     Check(await GitAsync(remote, "show", "refs/heads/sync:work.txt") == "follow sync",
@@ -68,6 +87,23 @@ try
     await ExpectFailureAsync("Git symbolic-ref failed", followBranch);
     Check((await GitAsync(repo, "diff", "--cached", "--name-only")).Length == 0,
         "Detached-HEAD runs must not stage changes.");
+
+    await GitAsync(repo, "restore", "--", "work.txt");
+    await GitAsync(repo, "switch", "sync");
+    File.WriteAllText(Path.Combine(repo, "keep.txt"), "eligible");
+    const long oversizedBytes = 100L * 1024 * 1024 + 1;
+    string trackedPath = Path.Combine(repo, "work.txt");
+    using (FileStream tracked = File.Create(trackedPath))
+        tracked.SetLength(oversizedBytes);
+    var partial = await sync.RunAsync(timeout.Token);
+    Check(partial.Pushed && partial.Warning?.Contains("work.txt", StringComparison.Ordinal) == true,
+        "A tracked file exceeding 100 MiB must be reported without blocking eligible changes.");
+    Check(await GitAsync(remote, "show", "refs/heads/sync:work.txt") == "follow sync" &&
+        new FileInfo(trackedPath).Length == oversizedBytes,
+        "The oversized tracked file must keep its previous committed version and its local edit.");
+    Check(await GitAsync(remote, "show", "refs/heads/sync:keep.txt") == "eligible" &&
+        (await GitAsync(repo, "diff", "--cached", "--name-only")).Length == 0,
+        "Eligible files must be pushed and the oversized edit must not remain staged.");
 
     async Task ExpectFailureAsync(string expected, GitSync? runner = null)
     {
